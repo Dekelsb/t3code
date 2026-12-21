@@ -828,9 +828,13 @@ export function extractTerminalLinks(
   if (!/[.:/\\(]/u.test(line) && !(folder && /\s/u.test(folder))) return [];
   const script = continues ? null : POWERSHELL_LOCATION_PATTERN.exec(line);
   if (script?.[1]) {
-    return [
-      { kind: "path", text: `${script[1]}:${script[2]}`, start: 3, end: 3 + script[1].length },
-    ];
+    const whole: TerminalLinkMatch = {
+      kind: "path",
+      text: `${script[1]}:${script[2]}`,
+      start: 3,
+      end: 3 + script[1].length,
+    };
+    return script[1].includes(" ") ? withPathFallbacks(whole, line, folder) : [whole];
   }
   const frame = continues ? undefined : NODE_FRAME_PATTERN.exec(line)?.indices;
   const location = frame?.[1] ?? frame?.[2];
@@ -842,7 +846,11 @@ export function extractTerminalLinks(
   if (whole.text.replace(/^[A-Za-z]:/u, "").split(":").length === 3) return [whole];
   // A colon in a frame's path may instead end one location and start another, as in
   // `at /a.js:1:2 /b.js:3:4`, so the line's own links stand in when the frame is not a file.
-  const unframed = extractUnframedLinks(line, folder, continues);
+  return withPathFallbacks(whole, line, folder);
+}
+
+function withPathFallbacks(whole: TerminalLinkMatch, line: string, folder: string | undefined) {
+  const unframed = extractUnframedLinks(line, folder, false);
   const inner = unframed.filter((match) => match.kind === "path" && overlaps(match, whole));
   return [
     { ...whole, ...(inner.length > 0 ? { inner } : {}) },
